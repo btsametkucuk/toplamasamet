@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Toplama Ustası - Matematik Oyunu</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js (Ses efektleri için) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Fredoka (Oyunsu ve okunaklı font) -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #db2777 100%);
+            min-height: 100vh;
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* Özel Buton Animasyonları */
+        .game-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2);
+        }
+        .game-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+        }
+
+        /* Titreme Animasyonu (Yanlış cevapta) */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-10px); }
+            40%, 80% { transform: translateX(10px); }
+        }
+        .animate-shake {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        /* Zıplama Animasyonu (Doğru cevapta) */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        .animate-pop {
+            animation: pop 0.3s ease-out;
+        }
+
+        /* Yüzen Puan Efekti */
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-40px) scale(1.2); }
+        }
+        .floating-score {
+            position: absolute;
+            animation: floatUp 0.8s ease-out forwards;
+            pointer-events: none;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center p-4 text-slate-800">
+
+    <!-- Ana Oyun Konteyneri -->
+    <div id="game-container" class="bg-white/95 backdrop-blur-md w-full max-w-md rounded-3xl shadow-2xl p-6 sm:p-8 relative overflow-hidden border-4 border-white/50">
+        
+        <!-- Üst Bilgi Barı (Ses Kontrolü ve Başlık) -->
+        <div class="flex justify-between items-center mb-6">
+            <div class="flex items-center gap-2">
+                <span class="text-3xl">🧮</span>
+                <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-pink-600">
+                    Toplama Ustası
+                </h1>
+            </div>
+            <button id="sound-toggle" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="Sesi Aç/Kapat">
+                <span id="sound-icon" class="text-xl">🔊</span>
+            </button>
+        </div>
+
+        <!-- EKRAN 1: BAŞLANGIÇ MENÜSÜ -->
+        <div id="start-screen" class="text-center space-y-6">
+            <div class="bg-indigo-50 p-4 rounded-2xl border-2 border-indigo-100">
+                <p class="text-slate-600 text-lg">Süre dolmadan olabildiğince çok toplama işlemini doğru çöz!</p>
+                <div class="mt-3 inline-block bg-amber-100 text-amber-800 px-4 py-1.5 rounded-full font-semibold text-sm">
+                    🏆 En Yüksek Skor: <span id="high-score-display">0</span>
+                </div>
+            </div>
+
+            <div class="space-y-3">
+                <p class="font-semibold text-slate-700 text-left ml-1">Zorluk Seviyesi Seç:</p>
+                
+                <button onclick="startGame('easy')" class="game-btn w-full py-4 px-6 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xl flex justify-between items-center">
+                    <span>🌱 Kolay</span>
+                    <span class="text-sm font-normal bg-emerald-700/40 px-3 py-1 rounded-full">1 - 10 Arası</span>
+                </button>
+
+                <button onclick="startGame('medium')" class="game-btn w-full py-4 px-6 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xl flex justify-between items-center">
+                    <span>🔥 Orta</span>
+                    <span class="text-sm font-normal bg-amber-700/40 px-3 py-1 rounded-full">10 - 50 Arası</span>
+                </button>
+
+                <button onclick="startGame('hard')" class="game-btn w-full py-4 px-6 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xl flex justify-between items-center">
+                    <span>🚀 Zor</span>
+                    <span class="text-sm font-normal bg-rose-700/40 px-3 py-1 rounded-full">50 - 150 Arası</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- EKRAN 2: AKTİF OYUN EKRANI -->
+        <div id="play-screen" class="hidden space-y-6">
+            <!-- Skor, Kombo ve Süre Göstergeleri -->
+            <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="bg-slate-100 p-2.5 rounded-2xl">
+                    <div class="text-xs text-slate-500 font-semibold uppercase">Skor</div>
+                    <div id="score-display" class="text-2xl font-bold text-indigo-600">0</div>
+                </div>
+                <div class="bg-slate-100 p-2.5 rounded-2xl">
+                    <div class="text-xs text-slate-500 font-semibold uppercase">Kombo</div>
+                    <div id="combo-display" class="text-2xl font-bold text-amber-500">x1</div>
+                </div>
+                <div class="bg-slate-100 p-2.5 rounded-2xl">
+                    <div class="text-xs text-slate-500 font-semibold uppercase">Süre</div>
+                    <div id="time-display" class="text-2xl font-bold text-rose-600">60</div>
+                </div>
+            </div>
+
+            <!-- Süre İlerleme Çubuğu -->
+            <div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+                <div id="time-bar" class="bg-gradient-to-r from-emerald-400 to-indigo-500 h-3 rounded-full transition-all duration-1000 ease-linear" style="width: 100%"></div>
+            </div>
+
+            <!-- Soru Alanı -->
+            <div id="question-box" class="relative bg-indigo-50 border-4 border-indigo-100 rounded-3xl py-8 px-4 text-center shadow-inner">
+                <div id="question-text" class="text-5xl sm:text-6xl font-bold text-slate-800 tracking-wider">
+                    12 + 8
+                </div>
+                <div id="feedback-badge" class="h-6 mt-2 text-sm font-bold"></div>
+            </div>
+
+            <!-- Cevap Seçenekleri (4 Şık) -->
+            <div id="options-grid" class="grid grid-cols-2 gap-4">
+                <!-- Butonlar JS ile dinamik oluşturulacak -->
+            </div>
+
+            <!-- Oyundan Çık Butonu -->
+            <div class="text-center pt-2">
+                <button onclick="endGame(true)" class="text-sm text-slate-400 hover:text-slate-600 underline">
+                    Oyunu Bitir ve Menüye Dön
+                </button>
+            </div>
+        </div>
+
+        <!-- EKRAN 3: OYUN SONU EKRANI -->
+        <div id="gameover-screen" class="hidden text-center space-y-6">
+            <div class="text-6xl animate-bounce">🎉</div>
+            <div>
+                <h2 class="text-3xl font-bold text-slate-800">Süre Doldu!</h2>
+                <p class="text-slate-500 mt-1">Harika bir iş çıkardın!</p>
+            </div>
+
+            <div class="bg-gradient-to-br from-indigo-50 to-purple-50 p-6 rounded-3xl border-2 border-indigo-100 space-y-3">
+                <div>
+                    <div class="text-sm text-slate-500 font-semibold">TOPLAM SKORUN</div>
+                    <div id="final-score" class="text-5xl font-bold text-indigo-600 mt-1">0</div>
+                </div>
+                <div id="new-record-badge" class="hidden inline-block bg-amber-400 text-amber-950 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wide">
+                    ⭐ Yeni Rekor! ⭐
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-3 border-t border-indigo-100 text-sm">
+                    <div>
+                        <span class="text-slate-500">Doğru:</span>
+                        <span id="stat-correct" class="font-bold text-emerald-600">0</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-500">Yanlış:</span>
+                        <span id="stat-wrong" class="font-bold text-rose-600">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-3">
+                <button onclick="restartSameDifficulty()" class="game-btn w-full py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xl">
+                    🔄 Tekrar Oyna
+                </button>
+                <button onclick="showStartScreen()" class="game-btn w-full py-3 px-6 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-lg">
+                    🏠 Ana Menü
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- OYUN DURUMU DEĞİŞKENLERİ ---
+        let score = 0;
+        let combo = 1;
+        let timeLeft = 60;
+        let timerInterval = null;
+        let currentDifficulty = 'easy';
+        let correctAnswer = 0;
+        let correctCount = 0;
+        let wrongCount = 0;
+        let isSoundOn = true;
+        let isAnswering = false; // Çift tıklamayı önlemek için
+
+        // Yerel depolamadan en yüksek skoru al
+        let highScore = localStorage.getItem('toplamaUstasiHighScore') || 0;
+        document.getElementById('high-score-display').textContent = highScore;
+
+        // --- SES SENTEZLEYİCİ (Tone.js) ---
+        let synth = null;
+        function initAudio() {
+            if (!synth) {
+                synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                synth.volume.value = -8;
+            }
+            if (Tone.context.state !== 'running') {
+                Tone.start();
+            }
+        }
+
+        function playSound(type) {
+            if (!isSoundOn) return;
+            initAudio();
+            const now = Tone.now();
+            if (type === 'correct') {
+                // Neşeli yükselen akor
+                synth.triggerAttackRelease(["C5", "E5", "G5"], "16n", now);
+            } else if (type === 'wrong') {
+                // Kalın uyarı sesi
+                synth.triggerAttackRelease(["C3", "C#3"], "8n", now);
+            } else if (type === 'gameover') {
+                // Bitiş melodisi
+                synth.triggerAttackRelease("G4", "8n", now);
+                synth.triggerAttackRelease("E4", "8n", now + 0.15);
+                synth.triggerAttackRelease("C4", "4n", now + 0.3);
+            }
+        }
+
+        // Ses Aç/Kapat Butonu
+        document.getElementById('sound-toggle').addEventListener('click', () => {
+            isSoundOn = !isSoundOn;
+            document.getElementById('sound-icon').textContent = isSoundOn ? '🔊' : '🔇';
+            if (isSoundOn) initAudio();
+        });
+
+        // --- EKRAN YÖNETİMİ ---
+        const startScreen = document.getElementById('start-screen');
+        const playScreen = document.getElementById('play-screen');
+        const gameoverScreen = document.getElementById('gameover-screen');
+
+        function showStartScreen() {
+            clearInterval(timerInterval);
+            startScreen.classList.remove('hidden');
+            playScreen.classList.add('hidden');
+            gameoverScreen.classList.add('hidden');
+            document.getElementById('high-score-display').textContent = highScore;
+        }
+
+        // --- OYUNU BAŞLATMA ---
+        function startGame(difficulty) {
+            initAudio();
+            currentDifficulty = difficulty;
+            score = 0;
+            combo = 1;
+            timeLeft = 60;
+            correctCount = 0;
+            wrongCount = 0;
+            isAnswering = false;
+
+            updateUIStats();
+            
+            startScreen.classList.add('hidden');
+            gameoverScreen.classList.add('hidden');
+            playScreen.classList.remove('hidden');
+
+            generateQuestion();
+            startTimer();
+        }
+
+        function restartSameDifficulty() {
+            startGame(currentDifficulty);
+        }
+
+        // --- ZAMANLAYICI ---
+        function startTimer() {
+            clearInterval(timerInterval);
+            const timeBar = document.getElementById('time-bar');
+            timeBar.style.width = '100%';
+            timeBar.className = "bg-gradient-to-r from-emerald-400 to-indigo-500 h-3 rounded-full transition-all duration-1000 ease-linear";
+
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                document.getElementById('time-display').textContent = timeLeft;
+                
+                // İlerleme çubuğunu güncelle
+                const percentage = (timeLeft / 60) * 100;
+                timeBar.style.width = `${percentage}%`;
+
+                // Son 10 saniyede çubuğu kırmızı yap
+                if (timeLeft <= 10) {
+                    timeBar.className = "bg-rose-500 h-3 rounded-full transition-all duration-1000 ease-linear";
+                }
+
+                if (timeLeft <= 0) {
+                    endGame(false);
+                }
+            }, 1000);
+        }
+
+        // --- SORU VE ŞIK ÜRETME ---
+        function generateQuestion() {
+            isAnswering = false;
+            let min, max;
+
+            if (currentDifficulty === 'easy') {
+                min = 1; max = 10;
+            } else if (currentDifficulty === 'medium') {
+                min = 10; max = 50;
+            } else {
+                min = 50; max = 150;
+            }
+
+            const num1 = Math.floor(Math.random() * (max - min + 1)) + min;
+            const num2 = Math.floor(Math.random() * (max - min + 1)) + min;
+            correctAnswer = num1 + num2;
+
+            const questionText = document.getElementById('question-text');
+            questionText.textContent = `${num1} + ${num2}`;
+            
+            // Soru kutusu animasyonu
+            const qBox = document.getElementById('question-box');
+            qBox.classList.remove('animate-pop', 'animate-shake');
+            void qBox.offsetWidth; // Reflow tetikle
+            qBox.classList.add('animate-pop');
+
+            // 3 adet mantıklı yanlış şık üret
+            let options = new Set([correctAnswer]);
+            while (options.size < 4) {
+                // Doğru cevaba yakın sayılar üret (daha heyecanlı olması için)
+                const offset = Math.floor(Math.random() * 11) - 5; // -5 ile +5 arası
+                const wrongOption = correctAnswer + offset;
+                if (wrongOption > 0 && wrongOption !== correctAnswer) {
+                    options.add(wrongOption);
+                }
+            }
+
+            // Şıkları karıştır
+            const shuffledOptions = Array.from(options).sort(() => Math.random() - 0.5);
+            renderOptions(shuffledOptions);
+        }
+
+        function renderOptions(options) {
+            const grid = document.getElementById('options-grid');
+            grid.innerHTML = '';
+
+            const colors = [
+                'bg-blue-500 hover:bg-blue-600',
+                'bg-purple-500 hover:bg-purple-600',
+                'bg-pink-500 hover:bg-pink-600',
+                'bg-indigo-500 hover:bg-indigo-600'
+            ];
+
+            options.forEach((opt, index) => {
+                const btn = document.createElement('button');
+                btn.className = `game-btn py-5 px-4 rounded-2xl text-white font-bold text-3xl shadow-md ${colors[index]}`;
+                btn.textContent = opt;
+                btn.onclick = () => checkAnswer(opt, btn);
+                grid.appendChild(btn);
+            });
+        }
+
+        // --- CEVAP KONTROLÜ ---
+        function checkAnswer(selected, btnElement) {
+            if (isAnswering) return;
+            isAnswering = true;
+
+            const qBox = document.getElementById('question-box');
+            const feedbackBadge = document.getElementById('feedback-badge');
+
+            if (selected === correctAnswer) {
+                // DOĞRU CEVAP
+                playSound('correct');
+                const pointsEarned = 10 * combo;
+                score += pointsEarned;
+                correctCount++;
+                
+                // Kombo artır (Max x5)
+                if (combo < 5) combo++;
+
+                btnElement.classList.remove('bg-blue-500', 'bg-purple-500', 'bg-pink-500', 'bg-indigo-500');
+                btnElement.classList.add('bg-emerald-500');
+                
+                feedbackBadge.textContent = `Harika! +${pointsEarned} Puan`;
+                feedbackBadge.className = "h-6 mt-2 text-sm font-bold text-emerald-600";
+                
+                showFloatingScore(`+${pointsEarned}`, qBox, 'text-emerald-500');
+                updateUIStats();
+
+                setTimeout(() => {
+                    feedbackBadge.textContent = '';
+                    generateQuestion();
+                }, 400);
+
+            } else {
+                // YANLIŞ CEVAP
+                playSound('wrong');
+                combo = 1; // Kombo sıfırlanır
+                wrongCount++;
+                
+                // Süreden 3 saniye ceza düş (0'ın altına inmesin)
+                timeLeft = Math.max(0, timeLeft - 3);
+                document.getElementById('time-display').textContent = timeLeft;
+
+                btnElement.classList.remove('bg-blue-500', 'bg-purple-500', 'bg-pink-500', 'bg-indigo-500');
+                btnElement.classList.add('bg-rose-600');
+                
+                qBox.classList.remove('animate-pop');
+                void qBox.offsetWidth;
+                qBox.classList.add('animate-shake');
+
+                feedbackBadge.textContent = `Yanlış! Doğrusu: ${correctAnswer} (-3 sn)`;
+                feedbackBadge.className = "h-6 mt-2 text-sm font-bold text-rose-600";
+
+                showFloatingScore(`-3 sn`, qBox, 'text-rose-500');
+                updateUIStats();
+
+                if (timeLeft <= 0) {
+                    setTimeout(() => endGame(false), 500);
+                } else {
+                    setTimeout(() => {
+                        feedbackBadge.textContent = '';
+                        generateQuestion();
+                    }, 800);
+                }
+            }
+        }
+
+        // Yüzen puan animasyonu
+        function showFloatingScore(text, parent, colorClass) {
+            const el = document.createElement('div');
+            el.textContent = text;
+            el.className = `floating-score text-2xl ${colorClass}`;
+            el.style.left = '50%';
+            el.style.top = '20%';
+            el.style.transform = 'translateX(-50%)';
+            parent.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        function updateUIStats() {
+            document.getElementById('score-display').textContent = score;
+            document.getElementById('combo-display').textContent = `x${combo}`;
+            document.getElementById('time-display').textContent = timeLeft;
+        }
+
+        // --- OYUN BİTİŞİ ---
+        function endGame(manualQuit) {
+            clearInterval(timerInterval);
+            if (manualQuit) {
+                showStartScreen();
+                return;
+            }
+
+            playSound('gameover');
+            playScreen.classList.add('hidden');
+            gameoverScreen.classList.remove('hidden');
+
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('stat-correct').textContent = correctCount;
+            document.getElementById('stat-wrong').textContent = wrongCount;
+
+            const newRecordBadge = document.getElementById('new-record-badge');
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('toplamaUstasiHighScore', highScore);
+                newRecordBadge.classList.remove('hidden');
+            } else {
+                newRecordBadge.classList.add('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
